@@ -1,0 +1,257 @@
+// firestore.rules
+// Firebase Firestore Security Rules - ShopZone E-Commerce App
+// Ngày tạo: May 12, 2026
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ==================== HELPER FUNCTIONS ====================
+    
+    /// Kiểm tra user đã đăng nhập
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    /// Kiểm tra user là admin
+    function isAdmin() {
+      return request.auth.token.admin == true;
+    }
+
+    /// Kiểm tra user là chính chủ nhân document
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    /// Kiểm tra người dùng là customer hoặc admin
+    function isCustomer() {
+      return request.auth.token.role == 'customer' || isAdmin();
+    }
+
+    /// Kiểm tra người dùng là support staff hoặc admin
+    function isSupportStaff() {
+      return request.auth.token.role == 'support_staff' || isAdmin();
+    }
+
+    // ==================== USERS COLLECTION ====================
+    
+    match /users/{userId} {
+      // User chỉ có thể đọc/cập nhật profile của chính mình
+      allow read: if isAuthenticated() && isOwner(userId);
+      
+      allow create: if isAuthenticated() && 
+                      isOwner(userId) &&
+                      request.resource.data.uid == userId &&
+                      request.resource.data.email == request.auth.token.email;
+      
+      allow update: if isAuthenticated() && 
+                       isOwner(userId) &&
+                       request.resource.data.uid == resource.data.uid &&
+                       request.resource.data.email == resource.data.email;
+      
+      allow delete: if isAdmin();
+    }
+
+    // ==================== PRODUCTS COLLECTION ====================
+    
+    match /products/{productId} {
+      // Tất cả user đã đăng nhập có thể đọc sản phẩm (public)
+      allow read: if isAuthenticated();
+      
+      // Chỉ admin có thể tạo, cập nhật, xóa
+      allow create, update: if isAdmin() && 
+                               validProductData();
+      allow delete: if isAdmin();
+    }
+
+    // ==================== CATEGORIES COLLECTION ====================
+    
+    match /categories/{categoryId} {
+      // Tất cả user đã đăng nhập có thể đọc
+      allow read: if isAuthenticated();
+      
+      // Chỉ admin có thể tạo, cập nhật, xóa
+      allow create, update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ==================== CARTS COLLECTION ====================
+    
+    match /carts/{userId} {
+      // User chỉ có thể đọc/ghi cart của chính mình
+      allow read: if isAuthenticated() && isOwner(userId);
+      allow write: if isAuthenticated() && isOwner(userId);
+      
+      // Subcollection items
+      match /items/{itemId} {
+        allow read: if isAuthenticated() && isOwner(userId);
+        allow write: if isAuthenticated() && isOwner(userId);
+      }
+    }
+
+    // ==================== ORDERS COLLECTION ====================
+    
+    match /orders/{orderId} {
+      // User chỉ có thể xem order của chính mình
+      allow read: if isAuthenticated() && 
+                     request.auth.uid == resource.data.userId;
+      
+      // User có thể tạo order (checkout)
+      allow create: if isAuthenticated() && 
+                       isCustomer() &&
+                       request.resource.data.userId == request.auth.uid &&
+                       validOrderData();
+      
+      // Chỉ admin có thể update order status
+      allow update: if isAdmin() && 
+                       validOrderUpdate();
+      
+      allow delete: if isAdmin();
+      
+      // Subcollection items
+      match /items/{itemId} {
+        allow read: if isAuthenticated() && 
+                       request.auth.uid == get(/databases/$(database)/documents/orders/$(orderId)).data.userId;
+        allow write: if isAdmin();
+      }
+    }
+
+    // ==================== NOTIFICATIONS COLLECTION ====================
+    
+    match /notifications/{notificationId} {
+      // User chỉ có thể đọc notifications của chính mình
+      allow read: if isAuthenticated() && 
+                     request.auth.uid == resource.data.userId;
+      
+      // Chỉ admin hoặc backend function có thể tạo
+      allow create: if isAdmin();
+      
+      // User có thể update isRead flag của chính mình
+      allow update: if isAuthenticated() && 
+                       request.auth.uid == resource.data.userId &&
+                       request.resource.data.keys() == ['isRead', 'readAt'];
+      
+      allow delete: if isAdmin();
+    }
+
+    // ==================== STORES COLLECTION ====================
+    
+    match /stores/{storeId} {
+      // Tất cả user đã đăng nhập có thể đọc
+      allow read: if isAuthenticated();
+      
+      // Chỉ admin có thể tạo, cập nhật, xóa
+      allow create, update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ==================== CHATS COLLECTION ====================
+    
+    match /chats/{chatId} {
+      // Customer hoặc support staff của chat có thể đọc
+      allow read: if isAuthenticated() && 
+                     (request.auth.uid == resource.data.customerId ||
+                      request.auth.uid == resource.data.supportStaffId ||
+                      isAdmin());
+      
+      // Chỉ admin tạo chat
+      allow create: if isAdmin();
+      
+      // Chỉ admin update chat info
+      allow update: if isAdmin();
+      
+      allow delete: if isAdmin();
+      
+      // Subcollection messages
+      match /messages/{messageId} {
+        allow read: if isAuthenticated() && 
+                       (request.auth.uid == get(/databases/$(database)/documents/chats/$(chatId)).data.customerId ||
+                        request.auth.uid == get(/databases/$(database)/documents/chats/$(chatId)).data.supportStaffId ||
+                        isAdmin());
+        
+        // Có thể gửi tin nhắn nếu là một trong 2 bên trong chat
+        allow create: if isAuthenticated() && 
+                        (request.auth.uid == get(/databases/$(database)/documents/chats/$(chatId)).data.customerId ||
+                         request.auth.uid == get(/databases/$(database)/documents/chats/$(chatId)).data.supportStaffId) &&
+                        request.resource.data.senderId == request.auth.uid;
+        
+        allow update: if isAdmin() || 
+                        (isAuthenticated() && 
+                         request.auth.uid == resource.data.senderId &&
+                         request.resource.data.keys() == ['isRead', 'readAt']);
+        
+        allow delete: if isAdmin();
+      }
+    }
+
+    // ==================== REVIEWS COLLECTION ====================
+    
+    match /reviews/{reviewId} {
+      // Tất cả có thể đọc reviews (public)
+      allow read: if isAuthenticated();
+      
+      // User có thể tạo review cho sản phẩm họ đã mua
+      allow create: if isAuthenticated() && 
+                       isCustomer() &&
+                       request.resource.data.userId == request.auth.uid;
+      
+      // User chỉ có thể update/delete review của chính mình
+      allow update, delete: if isAuthenticated() && 
+                               (request.auth.uid == resource.data.userId || isAdmin());
+    }
+
+    // ==================== VALIDATION FUNCTIONS ====================
+
+    /// Kiểm tra dữ liệu Product hợp lệ
+    function validProductData() {
+      let data = request.resource.data;
+      return data.productId != null &&
+             data.name != null &&
+             data.categoryId != null &&
+             data.price != null &&
+             data.price is number &&
+             data.price > 0 &&
+             data.stock != null &&
+             data.stock is number &&
+             data.sku != null &&
+             data.images != null &&
+             data.images is list &&
+             data.thumbnail != null;
+    }
+
+    /// Kiểm tra dữ liệu Order hợp lệ
+    function validOrderData() {
+      let data = request.resource.data;
+      return data.orderId != null &&
+             data.userId != null &&
+             data.userName != null &&
+             data.userEmail != null &&
+             data.userPhone != null &&
+             data.shippingAddress != null &&
+             data.totalItems != null &&
+             data.totalItems is number &&
+             data.totalItems > 0 &&
+             data.subtotal != null &&
+             data.subtotal is number &&
+             data.totalAmount != null &&
+             data.totalAmount is number &&
+             data.orderStatus != null &&
+             data.paymentStatus != null &&
+             data.createdAt != null;
+    }
+
+    /// Kiểm tra update Order hợp lệ
+    function validOrderUpdate() {
+      let data = request.resource.data;
+      let oldData = resource.data;
+      
+      // Không được phép thay đổi thông tin đơn hàng chính
+      return data.userId == oldData.userId &&
+             data.orderId == oldData.orderId &&
+             data.totalAmount == oldData.totalAmount &&
+             // Chỉ cho phép update: orderStatus, paymentStatus, trackingNumber, v.v.
+             data.orderStatus != null &&
+             data.paymentStatus != null;
+    }
+  }
+}

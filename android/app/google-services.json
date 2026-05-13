@@ -1,0 +1,54 @@
+{
+  "project_info": {
+    "project_number": "802231812400",
+    "project_id": "shop-zone-88b20",
+    "storage_bucket": "shop-zone-88b20.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:802231812400:android:e44e0de944c6346433c8f5",
+        "android_client_info": {
+          "package_name": "com.cuoiki.onlinesale.ck"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "802231812400-gljrnaps3fahjvacokg2hbbac9j147k3.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.cuoiki.onlinesale.ck",
+            "certificate_hash": "9d293561876a14f5913d62878945339554d9c1bf"
+          }
+        },
+        {
+          "client_id": "802231812400-3vf45kglekcqjpsq4pfudbklkljqhjq3.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA2otnDGfSmP7nVD2yg2am4w3ZPyEWPuRo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "802231812400-3vf45kglekcqjpsq4pfudbklkljqhjq3.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "802231812400-q4nhlv9i3poat13iituaus05uhmapuof.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.cuoiki.onlinesale.ck"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
